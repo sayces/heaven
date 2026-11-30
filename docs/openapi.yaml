@@ -1,0 +1,2473 @@
+openapi: 3.1.0
+info:
+  title: Seventeen API
+  version: 2.0.0
+  description: |
+    API публичного личного сайта Seventeen: статьи, стихи, песни, профиль,
+    поиск и админ-панель.
+
+    - `/api/v1/public/*` — без входа, только опубликованное.
+    - `/api/v1/auth/*` — вход владельца, пароль + TOTP.
+    - `/api/v1/admin/*` — только владелец с завершённой 2FA.
+    - `/health/*` — без версии и без входа.
+
+    Ошибки — RFC 9457 Problem Details (`application/problem+json`).
+  contact:
+    name: sayces
+    url: https://github.com/sayces/heaven
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: https://heaven.seventeen.ru
+    description: Публичный сайт за VPS/nginx
+  - url: http://localhost:5000
+    description: Разработка
+tags:
+  - name: Health
+    description: Живость и готовность
+  - name: Public Site
+    description: Настройки сайта и профиль
+  - name: Public Pages
+    description: Опубликованные статьи, стихи и страницы
+  - name: Public Songs
+    description: Опубликованные песни
+  - name: Public Search
+    description: Поиск по опубликованному
+  - name: Public Media
+    description: Публичные аудио и изображения
+  - name: Auth
+    description: Вход, 2FA и сессия
+  - name: Admin Pages
+    description: Управление страницами и ревизиями
+  - name: Admin Songs
+    description: Управление песнями и текстами
+  - name: Admin Media
+    description: Медиатека
+  - name: Admin Google Docs
+    description: Импорт и синхронизация Google Docs
+  - name: Admin Settings
+    description: Настройки сайта
+  - name: Admin
+    description: Дашборд и бэкапы
+security:
+  - cookieAuth: []
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: healthLive
+      summary: Процесс жив
+      security: []
+      responses:
+        "200":
+          description: Процесс отвечает
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: healthReady
+      summary: Готовность зависимостей
+      security: []
+      responses:
+        "200":
+          description: БД и каталог медиа доступны
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: Одна из зависимостей недоступна
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+  /api/v1/public/site:
+    get:
+      tags: [Public Site]
+      operationId: getPublicSite
+      summary: Настройки сайта и профиль
+      security: []
+      responses:
+        "200":
+          description: Публичные настройки
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteSettings"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/public/pages:
+    get:
+      tags: [Public Pages]
+      operationId: listPublicPages
+      summary: Список опубликованных страниц
+      security: []
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            $ref: "#/components/schemas/PageKind"
+        - name: tag
+          in: query
+          schema:
+            type: string
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageList"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/public/pages/{kind}/{slug}:
+    get:
+      tags: [Public Pages]
+      operationId: getPublicPage
+      summary: Опубликованная страница
+      security: []
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/PageKind"
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z0-9-]+$"
+      responses:
+        "200":
+          description: Страница
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/public/songs:
+    get:
+      tags: [Public Songs]
+      operationId: listPublicSongs
+      summary: Список опубликованных песен
+      security: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Страница песен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SongList"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/public/songs/{slug}:
+    get:
+      tags: [Public Songs]
+      operationId: getPublicSong
+      summary: Опубликованная песня
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z0-9-]+$"
+      responses:
+        "200":
+          description: Песня с текстом и аудио
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Song"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/public/search:
+    get:
+      tags: [Public Search]
+      operationId: searchPublic
+      summary: Поиск по опубликованному
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 200
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Найденные страницы, песни и теги
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResults"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/public/media/{id}/content:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+      - name: Range
+        in: header
+        description: "Например: `bytes=0-1023`"
+        schema:
+          type: string
+    get:
+      tags: [Public Media]
+      operationId: getPublicMediaContent
+      summary: Публичный файл
+      description: |
+        Отдаёт только медиа опубликованной страницы или песни. Проверяет
+        доступ и использует nginx `X-Accel-Redirect`; поддерживает Range.
+      security: []
+      responses:
+        "200":
+          description: Полный файл
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            Content-Length:
+              schema:
+                type: integer
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Часть файла
+          headers:
+            Content-Range:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
+    head:
+      tags: [Public Media]
+      operationId: headPublicMediaContent
+      summary: Заголовки публичного файла
+      security: []
+      responses:
+        "200":
+          description: Заголовки полного файла
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            Content-Length:
+              schema:
+                type: integer
+        "206":
+          description: Заголовки части файла
+          headers:
+            Content-Range:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/public/media/{id}/thumbnail:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+    get:
+      tags: [Public Media]
+      operationId: getPublicMediaThumbnail
+      summary: Публичная миниатюра
+      security: []
+      responses:
+        "200":
+          description: WebP-миниатюра 320 px
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Вход по паролю
+      description: |
+        Если у владельца включена 2FA, возвращает `requires2fa: true` и
+        ставит короткоживущую pending-сессию. Полная сессия появится только
+        после `/auth/2fa/verify`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Результат первого шага
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/auth/2fa/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyTwoFactor
+      summary: Завершить вход кодом TOTP
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoFactorVerifyRequest"
+      responses:
+        "200":
+          description: Полная сессия установлена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Выход
+      responses:
+        "204":
+          description: Сессия уничтожена
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: Текущий владелец
+      responses:
+        "200":
+          description: Владелец
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/admin/auth/2fa/setup:
+    post:
+      tags: [Auth]
+      operationId: setupTwoFactor
+      summary: Создать TOTP-секрет
+      responses:
+        "200":
+          description: Секрет и QR; показываются один раз
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorSetup"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/admin/auth/2fa/enable:
+    post:
+      tags: [Auth]
+      operationId: enableTwoFactor
+      summary: Подтвердить и включить 2FA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoFactorCode"
+      responses:
+        "204":
+          description: 2FA включена
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/admin/auth/2fa/disable:
+    post:
+      tags: [Auth]
+      operationId: disableTwoFactor
+      summary: Отключить 2FA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoFactorDisableRequest"
+      responses:
+        "204":
+          description: 2FA отключена
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/admin/dashboard:
+    get:
+      tags: [Admin]
+      operationId: getDashboard
+      summary: Сводка админки
+      responses:
+        "200":
+          description: Счётчики и статус бэкапа
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/pages:
+    get:
+      tags: [Admin Pages]
+      operationId: listAdminPages
+      summary: Все страницы, включая черновики
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            $ref: "#/components/schemas/PageKind"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ContentStatus"
+        - name: q
+          in: query
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Admin Pages]
+      operationId: createPage
+      summary: Создать страницу
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PageCreate"
+      responses:
+        "201":
+          description: Страница создана
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/admin/pages/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Admin Pages]
+      operationId: getAdminPage
+      summary: Страница по id
+      responses:
+        "200":
+          description: Полная страница
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Admin Pages]
+      operationId: updatePage
+      summary: Изменить страницу
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PageUpdate"
+      responses:
+        "200":
+          description: Обновлённая страница
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [Admin Pages]
+      operationId: deletePage
+      summary: Мягко удалить страницу
+      responses:
+        "204":
+          description: Страница помечена удалённой
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/pages/{id}/publish:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Admin Pages]
+      operationId: publishPage
+      summary: Опубликовать страницу
+      responses:
+        "200":
+          description: Опубликованная страница
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/admin/pages/{id}/unpublish:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Admin Pages]
+      operationId: unpublishPage
+      summary: Снять с публикации
+      responses:
+        "200":
+          description: Черновик
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/pages/{id}/revisions:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Admin Pages]
+      operationId: listPageRevisions
+      summary: История страницы
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Ревизии
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageRevisionList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/admin/pages/{id}/revisions/{versionId}/restore:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - $ref: "#/components/parameters/VersionId"
+    post:
+      tags: [Admin Pages]
+      operationId: restorePageRevision
+      summary: Восстановить ревизию как черновик
+      responses:
+        "200":
+          description: Страница с восстановленным текстом
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/songs:
+    get:
+      tags: [Admin Songs]
+      operationId: listAdminSongs
+      summary: Все песни
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ContentStatus"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Страница песен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SongList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Admin Songs]
+      operationId: createSong
+      summary: Создать песню
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SongCreate"
+      responses:
+        "201":
+          description: Песня создана
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Song"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/admin/songs/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Admin Songs]
+      operationId: getAdminSong
+      summary: Песня по id
+      responses:
+        "200":
+          description: Песня
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Song"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Admin Songs]
+      operationId: updateSong
+      summary: Изменить песню
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SongUpdate"
+      responses:
+        "200":
+          description: Обновлённая песня
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Song"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [Admin Songs]
+      operationId: deleteSong
+      summary: Мягко удалить песню
+      responses:
+        "204":
+          description: Песня помечена удалённой
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/songs/{id}/publish:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Admin Songs]
+      operationId: publishSong
+      summary: Опубликовать песню
+      responses:
+        "200":
+          description: Опубликованная песня
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Song"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/admin/songs/{id}/lyrics/versions:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Admin Songs]
+      operationId: listLyricsVersions
+      summary: История текста
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Версии
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LyricsVersionList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Admin Songs]
+      operationId: createLyricsVersion
+      summary: Новая версия текста
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LyricsVersionCreate"
+      responses:
+        "201":
+          description: Версия создана
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LyricsVersion"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/admin/songs/{id}/media:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Admin Media]
+      operationId: listSongMedia
+      summary: Медиа песни
+      responses:
+        "200":
+          description: Список медиа
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Admin Media]
+      operationId: uploadSongMedia
+      summary: Загрузить аудио или обложку
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              additionalProperties: false
+              properties:
+                file:
+                  type: string
+                  format: binary
+                kind:
+                  $ref: "#/components/schemas/MediaKind"
+      responses:
+        "201":
+          description: Файл принят; аудио может быть в статусе processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAsset"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/admin/media:
+    get:
+      tags: [Admin Media]
+      operationId: listMedia
+      summary: Медиатека
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            $ref: "#/components/schemas/MediaKind"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/MediaStatus"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Медиа
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/media/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+    get:
+      tags: [Admin Media]
+      operationId: getMedia
+      summary: Метаданные медиа
+      responses:
+        "200":
+          description: Медиа
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAsset"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Admin Media]
+      operationId: updateMedia
+      summary: alt/caption/credit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaUpdate"
+      responses:
+        "200":
+          description: Обновлённое медиа
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAsset"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [Admin Media]
+      operationId: deleteMedia
+      summary: Удалить медиа
+      responses:
+        "204":
+          description: Медиа удалено
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/artists:
+    get:
+      tags: [Admin Songs]
+      operationId: listArtists
+      summary: Исполнители
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Исполнители
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Admin Songs]
+      operationId: createArtist
+      summary: Создать исполнителя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArtistCreate"
+      responses:
+        "201":
+          description: Исполнитель создан
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Artist"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/admin/tags:
+    get:
+      tags: [Admin Settings]
+      operationId: listTags
+      summary: Теги
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Теги
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TagList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Admin Settings]
+      operationId: createTag
+      summary: Создать тег
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TagCreate"
+      responses:
+        "201":
+          description: Тег создан
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tag"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/admin/google-docs:
+    get:
+      tags: [Admin Google Docs]
+      operationId: listGoogleDocs
+      summary: Источники Google Docs
+      responses:
+        "200":
+          description: Список источников
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleDocList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Admin Google Docs]
+      operationId: importGoogleDoc
+      summary: Импортировать Google Doc как черновик
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleDocImportRequest"
+      responses:
+        "201":
+          description: Черновик создан
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleDocSource"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
+  /api/v1/admin/google-docs/{id}/sync:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Admin Google Docs]
+      operationId: syncGoogleDoc
+      summary: Синхронизировать документ
+      responses:
+        "200":
+          description: Результат синхронизации
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleDocSyncResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
+  /api/v1/admin/google-docs/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    delete:
+      tags: [Admin Google Docs]
+      operationId: deleteGoogleDoc
+      summary: Отвязать источник
+      responses:
+        "204":
+          description: Источник удалён; страница остаётся
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/settings:
+    get:
+      tags: [Admin Settings]
+      operationId: getSettings
+      summary: Настройки сайта
+      responses:
+        "200":
+          description: Настройки
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    patch:
+      tags: [Admin Settings]
+      operationId: updateSettings
+      summary: Изменить настройки
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteSettingsUpdate"
+      responses:
+        "200":
+          description: Обновлённые настройки
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/admin/backups:
+    get:
+      tags: [Admin]
+      operationId: listBackupRuns
+      summary: Последние бэкапы
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: История
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupRunList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sid
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    VersionId:
+      name: versionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MediaId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IfMatch:
+      name: If-Match
+      in: header
+      description: 'Версия в формате `"v12"`'
+      schema:
+        type: string
+
+  responses:
+    Unauthorized:
+      description: Нет сессии или она истекла
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: Нет 2FA или недостаточно прав
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: Ресурс не найден или не опубликован
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: Конфликт версий, слагов или источника
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PreconditionFailed:
+      description: "`If-Match` не совпал"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PayloadTooLarge:
+      description: Файл больше лимита
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    UnsupportedMediaType:
+      description: Неподдерживаемый MIME
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ValidationError:
+      description: Ошибка валидации
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    TooManyRequests:
+      description: Превышен rate limit
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    BadGateway:
+      description: Внешний сервис (Google Docs) недоступен
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            database: ok
+            media: ok
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+
+    User:
+      type: object
+      required: [id, email, displayName, role, twoFactorEnabled, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        role:
+          type: string
+          enum: [owner]
+        twoFactorEnabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 200
+
+    LoginResult:
+      type: object
+      required: [requires2fa, user]
+      properties:
+        requires2fa:
+          type: boolean
+        user:
+          oneOf:
+            - $ref: "#/components/schemas/User"
+            - type: "null"
+
+    TwoFactorVerifyRequest:
+      type: object
+      required: [code]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          pattern: "^[0-9]{6}$"
+
+    TwoFactorCode:
+      type: object
+      required: [code]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          pattern: "^[0-9]{6}$"
+
+    TwoFactorDisableRequest:
+      type: object
+      required: [password, code]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          minLength: 1
+        code:
+          type: string
+          pattern: "^[0-9]{6}$"
+
+    TwoFactorSetup:
+      type: object
+      required: [secret, otpauthUrl, recoveryCodes]
+      properties:
+        secret:
+          type: string
+        otpauthUrl:
+          type: string
+        recoveryCodes:
+          type: array
+          items:
+            type: string
+
+    PageKind:
+      type: string
+      enum: [article, poem, page]
+
+    ContentStatus:
+      type: string
+      enum: [draft, published, archived]
+
+    PageSummary:
+      type: object
+      required: [id, kind, slug, title, tags, status, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/PageKind"
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: [string, "null"]
+        cover:
+          oneOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tag"
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+        publishedAt:
+          type: [string, "null"]
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        readingMinutes:
+          type: integer
+          minimum: 0
+
+    Page:
+      type: object
+      required:
+        - id
+        - kind
+        - slug
+        - title
+        - bodyMarkdown
+        - bodyHtml
+        - tags
+        - status
+        - version
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/PageKind"
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: [string, "null"]
+        bodyMarkdown:
+          type: string
+        bodyHtml:
+          type: string
+          readOnly: true
+        cover:
+          oneOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tag"
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+        publishedAt:
+          type: [string, "null"]
+          format: date-time
+        seoTitle:
+          type: [string, "null"]
+        seoDescription:
+          type: [string, "null"]
+        ogImage:
+          oneOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        version:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, "null"]
+          format: date-time
+
+    PageCreate:
+      type: object
+      required: [kind, title, bodyMarkdown]
+      additionalProperties: false
+      properties:
+        kind:
+          $ref: "#/components/schemas/PageKind"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          pattern: "^[a-z0-9-]+$"
+          maxLength: 200
+        excerpt:
+          type: [string, "null"]
+          maxLength: 500
+        bodyMarkdown:
+          type: string
+        coverMediaId:
+          type: [string, "null"]
+          format: uuid
+        tagNames:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        seoTitle:
+          type: [string, "null"]
+          maxLength: 200
+        seoDescription:
+          type: [string, "null"]
+          maxLength: 300
+        ogImageMediaId:
+          type: [string, "null"]
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+
+    PageUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          pattern: "^[a-z0-9-]+$"
+          maxLength: 200
+        excerpt:
+          type: [string, "null"]
+          maxLength: 500
+        bodyMarkdown:
+          type: string
+        coverMediaId:
+          type: [string, "null"]
+          format: uuid
+        tagNames:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        seoTitle:
+          type: [string, "null"]
+          maxLength: 200
+        seoDescription:
+          type: [string, "null"]
+          maxLength: 300
+        ogImageMediaId:
+          type: [string, "null"]
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+
+    PageList:
+      type: object
+      required: [data, total, limit, offset]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageSummary"
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    PageRevision:
+      type: object
+      required: [id, pageId, versionNo, title, bodyMarkdown, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pageId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        bodyMarkdown:
+          type: string
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    PageRevisionList:
+      type: object
+      required: [data, total, limit, offset]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageRevision"
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    SongSummary:
+      type: object
+      required: [id, slug, title, language, status, tags, version, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        artist:
+          oneOf:
+            - $ref: "#/components/schemas/Artist"
+            - type: "null"
+        album:
+          type: [string, "null"]
+        releaseYear:
+          type: [integer, "null"]
+        language:
+          type: string
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+        description:
+          type: [string, "null"]
+        cover:
+          oneOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tag"
+        durationMs:
+          type: [integer, "null"]
+        publishedAt:
+          type: [string, "null"]
+          format: date-time
+        version:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+
+    Song:
+      type: object
+      required:
+        - id
+        - slug
+        - title
+        - language
+        - status
+        - lyrics
+        - tags
+        - audio
+        - version
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        artist:
+          oneOf:
+            - $ref: "#/components/schemas/Artist"
+            - type: "null"
+        album:
+          type: [string, "null"]
+        releaseYear:
+          type: [integer, "null"]
+        language:
+          type: string
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+        description:
+          type: [string, "null"]
+        lyrics:
+          type: string
+        cover:
+          oneOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        audio:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaAsset"
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tag"
+        publishedAt:
+          type: [string, "null"]
+          format: date-time
+        version:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, "null"]
+          format: date-time
+
+    SongCreate:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          pattern: "^[a-z0-9-]+$"
+          maxLength: 200
+        artistId:
+          type: [string, "null"]
+          format: uuid
+        album:
+          type: [string, "null"]
+          maxLength: 200
+        releaseYear:
+          type: [integer, "null"]
+          minimum: 1900
+          maximum: 2100
+        language:
+          type: string
+          minLength: 2
+          maxLength: 5
+          default: ru
+        description:
+          type: [string, "null"]
+        lyrics:
+          type: string
+          default: ""
+        coverMediaId:
+          type: [string, "null"]
+          format: uuid
+        tagNames:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+
+    SongUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          pattern: "^[a-z0-9-]+$"
+          maxLength: 200
+        artistId:
+          type: [string, "null"]
+          format: uuid
+        album:
+          type: [string, "null"]
+          maxLength: 200
+        releaseYear:
+          type: [integer, "null"]
+          minimum: 1900
+          maximum: 2100
+        language:
+          type: string
+          minLength: 2
+          maxLength: 5
+        description:
+          type: [string, "null"]
+        lyrics:
+          type: string
+        coverMediaId:
+          type: [string, "null"]
+          format: uuid
+        tagNames:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+
+    SongList:
+      type: object
+      required: [data, total, limit, offset]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SongSummary"
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    LyricsVersion:
+      type: object
+      required: [id, songId, versionNo, body, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        songId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          minimum: 1
+        body:
+          type: string
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    LyricsVersionCreate:
+      type: object
+      required: [body]
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+          minLength: 1
+        note:
+          type: string
+          maxLength: 500
+
+    LyricsVersionList:
+      type: object
+      required: [data, total, limit, offset]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/LyricsVersion"
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    Artist:
+      type: object
+      required: [id, name, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sortName:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ArtistCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        sortName:
+          type: [string, "null"]
+          maxLength: 200
+        notes:
+          type: [string, "null"]
+
+    ArtistList:
+      type: object
+      required: [data, total, limit, offset]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Artist"
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    Tag:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        color:
+          type: [string, "null"]
+          pattern: "^#[0-9A-Fa-f]{6}$"
+        createdAt:
+          type: string
+          format: date-time
+
+    TagCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        color:
+          type: [string, "null"]
+          pattern: "^#[0-9A-Fa-f]{6}$"
+
+    TagList:
+      type: object
+      required: [data, total, limit, offset]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tag"
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    MediaKind:
+      type: string
+      enum: [audio, image, document]
+
+    MediaStatus:
+      type: string
+      enum: [processing, ready, failed]
+
+    MediaAsset:
+      type: object
+      required:
+        - id
+        - kind
+        - status
+        - originalName
+        - mimeType
+        - sizeBytes
+        - sha256
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        status:
+          $ref: "#/components/schemas/MediaStatus"
+        pageId:
+          type: [string, "null"]
+          format: uuid
+        songId:
+          type: [string, "null"]
+          format: uuid
+        originalName:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+        width:
+          type: [integer, "null"]
+        height:
+          type: [integer, "null"]
+        durationMs:
+          type: [integer, "null"]
+        bitrate:
+          type: [integer, "null"]
+        sampleRate:
+          type: [integer, "null"]
+        channels:
+          type: [integer, "null"]
+        altText:
+          type: [string, "null"]
+        caption:
+          type: [string, "null"]
+        credit:
+          type: [string, "null"]
+        isPrimary:
+          type: boolean
+        contentUrl:
+          type: string
+          readOnly: true
+          example: /api/v1/public/media/8a7b6c5d-.../content
+        thumbnailUrl:
+          type: [string, "null"]
+          readOnly: true
+        webUrl:
+          type: [string, "null"]
+          readOnly: true
+          description: Веб-версия аудио (MP3); для изображений — null
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MediaUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        altText:
+          type: [string, "null"]
+          maxLength: 300
+        caption:
+          type: [string, "null"]
+          maxLength: 500
+        credit:
+          type: [string, "null"]
+          maxLength: 300
+        isPrimary:
+          type: boolean
+
+    MediaList:
+      type: object
+      required: [data, total, limit, offset]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaAsset"
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    GoogleDocImportRequest:
+      type: object
+      required: [docUrl, kind]
+      additionalProperties: false
+      properties:
+        docUrl:
+          type: string
+          format: uri
+          description: Ссылка на Google Doc; ID извлекается сервером
+        kind:
+          $ref: "#/components/schemas/PageKind"
+        pageId:
+          type: [string, "null"]
+          format: uuid
+          description: Обновить существующую страницу вместо создания новой
+
+    GoogleDocSource:
+      type: object
+      required: [id, docId, docUrl, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pageId:
+          type: [string, "null"]
+          format: uuid
+        docId:
+          type: string
+        docUrl:
+          type: string
+        title:
+          type: [string, "null"]
+        lastModified:
+          type: [string, "null"]
+          format: date-time
+        lastSyncedAt:
+          type: [string, "null"]
+          format: date-time
+        status:
+          type: string
+          enum: [ok, error]
+        error:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    GoogleDocList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/GoogleDocSource"
+
+    GoogleDocSyncResult:
+      type: object
+      required: [status, changed]
+      properties:
+        status:
+          type: string
+          enum: [ok, conflict, error]
+        changed:
+          type: boolean
+        pageId:
+          type: [string, "null"]
+          format: uuid
+        revisionId:
+          type: [string, "null"]
+          format: uuid
+        message:
+          type: [string, "null"]
+
+    SocialLinks:
+      type: object
+      additionalProperties:
+        type: [string, "null"]
+      properties:
+        telegram:
+          type: [string, "null"]
+        github:
+          type: [string, "null"]
+        email:
+          type: [string, "null"]
+        website:
+          type: [string, "null"]
+
+    SeoDefaults:
+      type: object
+      properties:
+        defaultTitle:
+          type: [string, "null"]
+        defaultDescription:
+          type: [string, "null"]
+        ogImage:
+          oneOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+
+    SiteSettings:
+      type: object
+      required: [siteTitle, ownerName, socialLinks, seo, updatedAt]
+      properties:
+        siteTitle:
+          type: string
+        siteDescription:
+          type: [string, "null"]
+        ownerName:
+          type: string
+        bio:
+          type: [string, "null"]
+        avatar:
+          oneOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        socialLinks:
+          $ref: "#/components/schemas/SocialLinks"
+        seo:
+          $ref: "#/components/schemas/SeoDefaults"
+        analyticsId:
+          type: [string, "null"]
+          description: Номер счётчика Яндекс.Метрики; null — аналитика выключена
+        updatedAt:
+          type: string
+          format: date-time
+
+    SiteSettingsUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        siteTitle:
+          type: string
+          minLength: 1
+          maxLength: 100
+        siteDescription:
+          type: [string, "null"]
+          maxLength: 300
+        ownerName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        bio:
+          type: [string, "null"]
+          maxLength: 2000
+        avatarMediaId:
+          type: [string, "null"]
+          format: uuid
+        socialLinks:
+          $ref: "#/components/schemas/SocialLinks"
+        seo:
+          $ref: "#/components/schemas/SeoDefaults"
+        analyticsId:
+          type: [string, "null"]
+
+    SearchResults:
+      type: object
+      required: [pages, songs, tags]
+      properties:
+        pages:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageSummary"
+        songs:
+          type: array
+          items:
+            $ref: "#/components/schemas/SongSummary"
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tag"
+
+    DashboardStats:
+      type: object
+      required: [pagesTotal, pagesDraft, songsTotal, songsDraft, mediaCount, mediaBytes]
+      properties:
+        pagesTotal:
+          type: integer
+          minimum: 0
+        pagesDraft:
+          type: integer
+          minimum: 0
+        songsTotal:
+          type: integer
+          minimum: 0
+        songsDraft:
+          type: integer
+          minimum: 0
+        mediaCount:
+          type: integer
+          minimum: 0
+        mediaBytes:
+          type: integer
+          format: int64
+        lastBackupAt:
+          type: [string, "null"]
+          format: date-time
+        lastBackupStatus:
+          type: [string, "null"]
+          enum: [success, failed, running, null]
+
+    BackupRun:
+      type: object
+      required: [id, kind, status, startedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [database, media, full]
+        status:
+          type: string
+          enum: [running, success, failed]
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: [string, "null"]
+          format: date-time
+        sizeBytes:
+          type: [integer, "null"]
+          format: int64
+        snapshotId:
+          type: [string, "null"]
+        error:
+          type: [string, "null"]
+
+    BackupRunList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/BackupRun"
