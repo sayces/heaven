@@ -1,3 +1,7 @@
+# common
 node_modules
 *.local
 package-lock.json
+
+# environment
+.env

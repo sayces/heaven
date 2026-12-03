@@ -1,9 +1,8 @@
 {
   "compilerOptions": {
-    
     "target": "es2023",
     "lib": ["ES2023"],
-    "module": "esnext",
+
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,
     "noImplicitAny": false,
@@ -13,6 +12,9 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
 
     "paths": {
       "@/*": ["./src/*"]
