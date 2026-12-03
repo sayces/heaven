@@ -1,9 +1,11 @@
 import express from "express";
+import { cors } from "./middlewares/cors";
 import { rootRouter } from "./router";
 
 const PORT = 5000;
 const app = express();
 
+app.use(cors);
 app.use(express.json());
 
 app.get("/ping", (_req, res) => {
