@@ -1,1 +1,1 @@
-export { UserModel } from "./user/user.model";
+export { UserModel } from "./user/user.model.ts";

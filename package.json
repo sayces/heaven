@@ -11,7 +11,16 @@
   "type": "module",
   "main": "src/app.ts",
   "scripts": {
-    "start": "nodemon --exec tsx src/app.ts"
+    "dev": "nodemon --exec tsx src/app.ts",
+    "start": "tsx src/app.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed": "tsx src/db/seed.ts",
+    "redocly": "npx --yes @redocly/cli lint docs/openapi.yaml"
   },
   "dependencies": {
     "argon2": "^0.45.2",

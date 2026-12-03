@@ -1,6 +1,6 @@
-import { UserModel } from "@/models";
-import { Response, Request } from "express";
-import { errorSender } from "../utils/errorSender";
+import { UserModel } from "@/models/index.ts";
+import type { Response, Request } from "express";
+import { errorSender } from "../utils/errorSender.ts";
 
 export const UserController = {
   // POST /users/create

@@ -1,6 +1,6 @@
 import express from "express";
-import { cors } from "./middlewares/cors";
-import { rootRouter } from "./router";
+import { cors } from "./middlewares/cors.ts";
+import { rootRouter } from "./router/index.ts";
 
 const PORT = 5000;
 const app = express();

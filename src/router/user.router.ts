@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { UserController } from "@/controllers";
-import { validateId } from "@/middlewares/user/validateId";
+import { UserController } from "@/controllers/index.ts";
+import { validateId } from "@/middlewares/user/validateId.ts";
 
 export const userRouter = Router();
 

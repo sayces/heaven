@@ -1,5 +1,5 @@
-import { users } from "./user.mock";
-import { User } from "./types";
+import { users } from "./user.mock.ts";
+import { User } from "./types.ts";
 
 export const UserModel = {
   async create(data: Omit<User, "id">): Promise<Omit<User, "id">> {
