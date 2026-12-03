@@ -1,11 +1,19 @@
 # AGENTS.md
 
+## Repositories
+
+- This repo (`sayces/heaven`) owns the Express API, the admin SPA, migrations, docs, and the API contract.
+- The public site is a separate repo, `sayces/seventeen`; locally it sits beside this one at `../seventeen`. Production uses `/opt/heaven` and `/opt/seventeen`. It only calls `/api/v1/public/*`.
+- `docs/openapi.yaml` is the single source of truth for the API. A contract change updates both repos in the same release window; breaking changes only via `/api/v2`.
+- Do not import code across the repos, and do not edit `../seventeen` from this workspace unless the task explicitly covers both. Communication is HTTP only; website response types are maintained by hand in `seventeen/src/lib/api.ts` for now.
+- `docker-compose.prod.yml` builds the `web` service from `../seventeen`, so the sibling directory must exist.
+
 ## Docs
 
 - `README.md` — overview, current prototype, target stack, roadmap.
 - `docs/SPEC.md` — target v2 technical specification: public site, admin CMS, Google Docs import, audio transcoding, VPS edge. It describes what will be built, not what exists.
 - `docs/PLAN.md` — phased development plan: tasks, acceptance criteria, estimates, dependencies, first two-week sprint.
-- `docs/openapi.yaml` — API v2 contract (OpenAPI 3.1); validate with `npx --yes @redocly/cli lint docs/openapi.yaml`. Three warnings are intentional: `localhost` dev server and two `/health/*` routes without a 4xx response.
+- `docs/openapi.yaml` — API v2 contract (OpenAPI 3.1); validate with `npx --yes @redocly/cli lint docs/openapi.yaml`. Three warnings are intentional: `localhost` dev server and two `/health/*` routes without a 4xx response. This file is the contract for both repositories.
 - `src/**/*.docs.md` — how the current prototype works.
 
 ## Run

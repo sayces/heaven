@@ -1,7 +1,7 @@
 # Техническое задание — Seventeen
 
-**Статус:** черновик v2 · 2026-11-23
-**Репозиторий:** `sayces/heaven`
+**Статус:** черновик v2 · 2026-11-30
+**Репозитории:** `sayces/heaven` (API + админка), `sayces/seventeen` (публичный сайт)
 **Связанные документы:** [`docs/PLAN.md`](./PLAN.md), [`docs/openapi.yaml`](./openapi.yaml), [`README.md`](../README.md), [`src/app.docs.md`](../src/app.docs.md)
 
 ## 1. Назначение
@@ -9,6 +9,10 @@
 Seventeen — **публичный личный сайт** и архив: статьи, стихи, несколько песен,
 профиль, поиск и админ-панель с редактором страниц. Читать сайт может любой;
 пишет и редактирует только владелец.
+
+Проект разделён на два репозитория: **`seventeen`** — публичный Astro-сайт,
+**`heaven`** — Express API, админка и контракт OpenAPI. Сайт читает только
+`/api/v1/public/*`; админка — `/api/v1/auth/*` и `/api/v1/admin/*`.
 
 Сайт живёт на домашнем сервере (PostgreSQL, Express, nginx), но имеет
 публичную точку входа в интернете. Домашние порты наружу не открываются:
@@ -90,7 +94,7 @@ flowchart LR
     U["Читатель"] --> V["VPS<br/>nginx :443<br/>Let's Encrypt"]
     A["Владелец<br/>/admin"] --> V
     V -->|"NetBird"| H["Домашний nginx"]
-    H -->|"/"| F["Astro build<br/>HTML, sitemap, RSS"]
+    H -->|"/"| F["Astro SSR<br/>seventeen"]
     H -->|"/api/v1/public/"| P["Express API"]
     H -->|"/api/v1/admin/"| P
     P --> S["services"]
@@ -104,16 +108,18 @@ flowchart LR
     B --> O[("S3-бакет")]
 ```
 
-### 4.2. Три части системы
+### 4.2. Три части и два репозитория
 
-| Часть | Где работает | Отвечает за |
-| --- | --- | --- |
-| Публичный сайт | VPS или домашний nginx, статический build Astro | Страницы, SEO, sitemap, RSS |
-| Админка | `/admin`, React SPA | Вход, редактор, публикация, медиа, импорт |
-| API | домашний Express | Данные, права, медиа, Google Docs, бэкапы |
+| Часть | Репозиторий | Где работает | Отвечает за |
+| --- | --- | --- | --- |
+| Публичный сайт | `seventeen` | VPS или домашний nginx, Astro SSR | Страницы, SEO, sitemap, RSS |
+| Админка | `heaven` | `/admin`, React SPA | Вход, редактор, публикация, медиа, импорт |
+| API | `heaven` | домашний Express | Данные, права, медиа, Google Docs, бэкапы |
 
-Публичный сайт и админка — разные bundle. Админка не попадает в sitemap и
-не индексируется (`X-Robots-Tag: noindex`).
+Публичный сайт и админка — разные bundle и разные репозитории. Админка не
+попадает в sitemap и не индексируется (`X-Robots-Tag: noindex`). Контракт
+живёт в `heaven/docs/openapi.yaml`; сайт обновляется в том же релизном окне,
+что и API.
 
 ### 4.3. Слои API
 
@@ -132,6 +138,8 @@ flowchart LR
 `lib` может использовать кто угодно, но сам не импортирует слои приложения.
 
 ### 4.4. Целевая структура
+
+API и админка — в `heaven`:
 
 ```text
 src/
@@ -169,29 +177,47 @@ src/
 │   ├── password.ts        # argon2id
 │   └── totp.ts
 └── types/
+
+admin/                     # Vite + React SPA, кладётся в /admin
+├── src/pages/
+├── src/components/
+└── src/lib/
+```
+
+Публичный сайт — отдельный репозиторий `seventeen`:
+
+```text
+seventeen/
+├── src/pages/             # /, /articles, /poems, /songs, /search
+├── src/layouts/
+├── src/components/
+├── src/lib/api.ts         # клиент /api/v1/public/*
+├── Dockerfile
+└── astro.config.mjs
 ```
 
 ### 4.5. Почему не всё в Next.js
 
 Next.js может отдать и сайт, и API, но вы уже начали Express и хотите MVC.
 Разделение даёт понятные границы: API можно тестировать отдельно, админку
-менять без пересборки публичного сайта, а Astro-сборка остаётся статической
-и быстрой. Если позже захочется один фреймворк, API можно перенести, но это
-не требуется для v2.
+менять без пересборки публичного сайта, а `seventeen` деплоится независимо.
+Если позже захочется один фреймворк, API можно перенести, но это не требуется
+для v2.
 
 ### 4.6. Frontend: Astro и существующий Vite-код
 
-- `web/` — публичный Astro-проект: страницы, layout, sitemap, RSS.
-- `admin/` — Vite + React SPA: формы, TipTap, загрузка файлов; собирается
-  в `/admin`.
+- `seventeen` — отдельный репозиторий с публичным Astro-сайтом: страницы,
+  layout, sitemap, RSS.
+- `admin/` — в репозитории `heaven`: Vite + React SPA, формы, TipTap,
+  загрузка файлов; собирается в `/admin`.
 - Существующие React-компоненты из Vite-проекта переиспользуются в Astro
   через `@astrojs/react`. Astro сам построен на Vite, поэтому плагины и
   алиасы в целом совместимы.
-- Общими остаются типы API и небольшие утилиты; тяжёлый UI-код не тащится
-  из админки в публичный bundle.
-- SSR для Astro не обязателен: для <100 страниц достаточно SSG и пересборки
-  после публикации. Если понадобится мгновенное обновление — включить
-  adapter и SSR точечно.
+- Общими остаются контракт API и небольшие утилиты; тяжёлый UI-код не
+  тащится из админки в публичный bundle.
+- В v2 выбран **SSR** (`@astrojs/node`): не нужно пересобирать сайт при
+  каждой публикации. Nginx кэширует HTML 60 секунд; при <100 страницах
+  этого достаточно. Переход на SSG возможен без смены API.
 
 ## 5. Функциональные требования
 
@@ -224,9 +250,9 @@ Next.js может отдать и сайт, и API, но вы уже начал
   кэш сбрасывается.
 - SEO: уникальный `title`, `description`, canonical, Open Graph, Twitter
   Card, JSON-LD (`Article`/`CreativeWork`), sitemap, RSS.
-- Публичный сайт — SSR/SSG. Astro собирает HTML на этапе публикации; для
-  мгновенного обновления можно включить SSR, но для <100 страниц достаточно
-  пересборки.
+- Публичный сайт — Astro SSR: HTML генерируется на запросе, nginx кэширует
+  его 60 секунд. Пересборка при публикации не нужна; для <100 страниц
+  скорость достаточная.
 - 404 и 500 — человеческие страницы, не JSON.
 
 ### 5.2. Админ-панель
@@ -789,11 +815,11 @@ media/
 Интернет → VPS (nginx :443, Let's Encrypt)
              ↓ NetBird (шифрованный оверлей)
            Домашний nginx :80 (только NetBird IP)
-             ├── Astro build (HTML, sitemap, RSS)
-             └── Express API :5000
+             ├── Astro SSR (seventeen)
+             └── Express API :5000 (heaven)
 ```
 
-- VPS: 1 vCPU, 1 ГБ RAM, 10–20 ГБ SSD достаточно для nginx и статики.
+- VPS: 1 vCPU, 1 ГБ RAM, 10–20 ГБ SSD достаточно для nginx и TLS.
 - Домашний сервер: Proxmox LXC/VM или Mac; PostgreSQL, API, медиа.
 - NetBird: VPS и дом в одной сети; ACL разрешает VPS → домашний nginx:80
   и больше ничего.
@@ -855,13 +881,16 @@ server {
     listen 80;
     server_name _;
 
-    root /srv/seventeen/frontend;
-    index index.html;
-
     location /api/ {
         proxy_pass http://api:5000;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto https;
+    }
+
+    location /admin/ {
+        alias /srv/heaven/admin/;
+        try_files $uri $uri/ /admin/index.html;
+        add_header X-Robots-Tag "noindex, nofollow";
     }
 
     location /protected-media/ {
@@ -871,13 +900,16 @@ server {
     }
 
     location / {
-        try_files $uri $uri/ /index.html;
+        proxy_pass http://web:4321;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
     }
 }
 ```
 
-`try_files` для Astro: у статического build есть `404.html`; для SPA-роутов
-админки — отдельный `location /admin/` с `try_files ... /admin/index.html`.
+`web` — Astro SSR-контейнер из репозитория `seventeen`; админка — статика из
+`heaven`, собранная в `/srv/heaven/admin/`. У админки отдельный `location` с
+`try_files` для SPA-роутов и `noindex`.
 
 ### 9.5. Кэширование
 
@@ -901,12 +933,17 @@ server {
 
 ### 9.7. Деплой
 
-- Публичный Astro: `npm run build` → `dist/`; выкладывается на VPS или
-  домашний nginx. При публикации страницы — webhook/скрипт пересборки.
-- Админка: `dist/` в `/admin`.
+- Публичный сайт: репозиторий `seventeen`, SSR-контейнер `web`; обновление —
+  `git -C /opt/seventeen pull` + пересборка контейнера. Пересборка при
+  публикации не нужна.
+- Админка: `admin/dist` из `heaven` попадает в nginx-образ и отдаётся из
+  `/admin`.
 - API: Docker Compose на домашнем сервере; миграции one-shot.
+- Порядок: миграции → API → сайт → nginx; сайт не стартует, пока API не готов.
 - VPS: nginx, certbot, netbird, fail2ban, UFW.
 - Секреты: `.env` на домашнем сервере; VPS не хранит БД-пароли.
+- Перед деплоем: `redocly lint` и сборка `seventeen` против текущего
+  контракта.
 
 ## 10. Хранилище и бэкапы — простыми словами
 
@@ -1031,7 +1068,7 @@ psql -h 192.168.0.50 -U seventeen -d seventeen_restore \
   HTML санитизируется; изображения не исполняются.
 - SQL — только параметризованные запросы/Drizzle.
 - Rate limit: логин 5/15 мин/IP; API 300/мин/IP; загрузка 20/час/IP.
-- Заголовки: `helmet`, HSTS, CSP для публичного сайта (Astro build),
+- Заголовки: `helmet`, HSTS, CSP для публичного сайта (Astro SSR),
   `Referrer-Policy`, `Permissions-Policy`.
 - Секреты: `.env`/Docker secrets, не в Git, не в логах; `pino` redact.
 - PostgreSQL: только LAN/NetBird, `scram-sha-256`, отдельная роль.
@@ -1066,11 +1103,18 @@ psql -h 192.168.0.50 -U seventeen -d seventeen_restore \
 | Медиа | ffmpeg fixture | mp3/flac/wav → web, Range |
 | Google Docs | mock Drive API | импорт, конфликт, ошибка |
 | Контракт | Redocly + validator | OpenAPI и ответы |
-| E2E | Playwright | Вход с 2FA → статья → публикация → публичный URL |
+| E2E | Playwright | Вход с 2FA → статья → публикация → публичный URL (оба репозитория) |
 
-CI: `npm ci`, `typecheck`, `lint`, `test`, `build`, `redocly lint`,
-`docker build`. Тестовая БД `seventeen_test`; миграции перед прогоном.
-Google API и ffmpeg в CI — на моках/фикстурах, не в реальном облаке.
+CI разделён:
+
+- `heaven`: `npm ci`, `typecheck`, `lint`, `test`, `redocly lint`, сборка
+  `admin`, `docker build`.
+- `seventeen`: `npm ci`, `typecheck`, `lint`, `build`, проверка ссылок.
+- Contract smoke и E2E: job, который делает checkout обоих репозиториев,
+  поднимает API + БД и собирает сайт против текущего контракта.
+
+Тестовая БД `seventeen_test`; миграции перед прогоном. Google API и ffmpeg в
+CI — на моках/фикстурах, не в реальном облаке.
 
 ## 14. Производительность и пределы
 
@@ -1078,12 +1122,15 @@ Google API и ffmpeg в CI — на моках/фикстурах, не в ре�
 - VPS проксирует; домашний сервер отдаёт HTML/API/медиа.
 - Аудио 20 песен × 5–10 МБ — небольшая нагрузка; узкое место — домашний
   upload, а не CPU.
-- Astro build статический; TTFB с VPS-кэшем — десятки миллисекунд.
+- Astro SSR + nginx-кэш; TTFB с VPS — десятки миллисекунд.
 - Изображения — WebP-производные; аудио — MP3 192k.
 - PostgreSQL: GIN + триграммы; при <100 страницах поиск мгновенный.
 - Если медиа начнёт грузить канал — вынести в S3/CDN, не менять API.
 
 ## 15. Этапы внедрения
+
+Рабочая детализация — 10 этапов в [`PLAN.md`](./PLAN.md); таблица ниже —
+укрупнённая группировка для приёмки.
 
 | Этап | Что | Приёмка |
 | --- | --- | --- |
@@ -1092,7 +1139,7 @@ Google API и ffmpeg в CI — на моках/фикстурах, не в ре�
 | 2. Страницы | pages, revisions, WYSIWYG (TipTap), публикация, публичный API | Статья → публикация → URL |
 | 3. Песни | songs, lyrics, media, ffmpeg, Range | FLAC → MP3 играет |
 | 4. Google Docs | приватная папка + service account, импорт, sync, конфликты | Документ → черновик |
-| 5. Публичный edge | VPS, NetBird, nginx, TLS, Astro build, Метрика, SEO | HTTPS из интернета |
+| 5. Публичный edge | VPS, NetBird, nginx, TLS, Astro SSR в `seventeen`, Метрика, SEO | HTTPS из интернета |
 | 6. Бэкапы/качество | pg_dump daily, restic weekly, CI, мониторинг | Restore drill, алерты |
 
 ## 16. Открытые вопросы

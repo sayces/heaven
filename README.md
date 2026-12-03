@@ -1,19 +1,32 @@
-# Seventeen
+# Heaven — API и админка Seventeen
 
 Публичный личный сайт и архив: статьи, стихи, несколько песен, профиль и
 админ-панель с редактором страниц. Читать может любой, пишет и редактирует
 только владелец.
 
+Проект разделён на два репозитория:
+
+| Репозиторий | Что внутри |
+| --- | --- |
+| `sayces/heaven` (этот) | Express API, админка, миграции, контракт OpenAPI, docs |
+| `sayces/seventeen` | Публичный Astro-сайт: страницы, SEO, Метрика |
+
+Сайт читает только `/api/v1/public/*`; админка — `/api/v1/auth/*` и
+`/api/v1/admin/*`. Контракт живёт в [`docs/openapi.yaml`](docs/openapi.yaml);
+ломающие изменения — только через `/api/v2` с обновлением обоих репозиториев.
+
 Бэкенд — REST API на Node.js + Express 5, PostgreSQL, nginx. Публичная часть —
-Astro, админка — React + Vite с WYSIWYG-редактором TipTap. Сайт живёт на
-домашнем сервере, а публичная точка входа — `https://heaven.seventeen.ru` на
-VPS с HTTPS и туннелем NetBird: домашние порты наружу не открываются.
+Astro в отдельном репозитории, админка — React + Vite с WYSIWYG-редактором
+TipTap. Сайт живёт на домашнем сервере, а публичная точка входа —
+`https://heaven.seventeen.ru` на VPS с HTTPS и туннелем NetBird: домашние
+порты наружу не открываются.
 
 ## Статус
 
-В репозитории пока учебный прототип: Express 5, ESM, TypeScript и `UserModel`
-на массиве в памяти. Публичный сайт, админка, PostgreSQL и медиа описаны в
-техническом задании и ещё не реализованы.
+В этом репозитории пока учебный прототип: Express 5, ESM, TypeScript и
+`UserModel` на массиве в памяти. Админка, PostgreSQL и медиа описаны в
+техническом задании и ещё не реализованы. Публичный сайт будет в отдельном
+репозитории `sayces/seventeen`.
 
 | Документ | Что внутри |
 | --- | --- |
@@ -44,10 +57,11 @@ VPS с HTTPS и туннелем NetBird: домашние порты наруж
   `routes → controllers → services → repositories → db`.
 - **БД:** PostgreSQL 17, Drizzle ORM, миграции Drizzle Kit.
 - **Валидация:** Zod для тела, query и переменных окружения.
-- **Публичный фронтенд:** Astro; существующие React-компоненты из Vite
-  подключаются через `@astrojs/react`. Статьи и стихи должны индексироваться.
-- **Админка:** React + Vite SPA, WYSIWYG на TipTap (ProseMirror),
-  `X-Robots-Tag: noindex`.
+- **Публичный фронтенд:** Astro в репозитории `seventeen`; существующие
+  React-компоненты из Vite подключаются через `@astrojs/react`. Статьи и
+  стихи должны индексироваться.
+- **Админка:** React + Vite SPA в этом репозитории, WYSIWYG на TipTap
+  (ProseMirror), `X-Robots-Tag: noindex`.
 - **Вход:** Argon2id + TOTP 2FA, серверные сессии в PostgreSQL, cookie `sid`.
   Админка доступна из любой сети.
 - **Медиа:** локальный диск + nginx через `X-Accel-Redirect`, Range; аудио
@@ -69,9 +83,9 @@ PostgreSQL, а не SQLite — в разделах 3–4 [`docs/SPEC.md`](docs/S
 Интернет → heaven.seventeen.ru :443 (VPS, nginx, Let's Encrypt)
              ↓ NetBird
            домашний nginx
-             ├── /            → Astro SSR (HTML, sitemap, RSS)
-             ├── /admin/      → React SPA (TipTap)
-             ├── /api/        → Express :5000 → services → repositories → PostgreSQL
+             ├── /            → Astro SSR (seventeen) → /api/v1/public/*
+             ├── /admin/      → React SPA (heaven, TipTap)
+             ├── /api/        → Express :5000 (heaven) → services → repositories → PostgreSQL
              └── /protected-media/ (internal) → media/ на диске
 
 backup.timer → pg_dump (daily) + restic (weekly) → S3-совместимый бакет
@@ -129,19 +143,27 @@ npx tsc --noEmit
 npx --yes @redocly/cli lint docs/openapi.yaml
 ```
 
-Тестов, сборки и линта в прототипе пока нет; они появятся на этапах 1–6 из
-ТЗ. Не запускайте `node src/app.ts` напрямую: алиас `@/*` разрешает `tsx`.
+Тестов, сборки и линта в прототипе пока нет; они появятся на этапах 1–9 из
+[`docs/PLAN.md`](docs/PLAN.md). Не запускайте `node src/app.ts` напрямую:
+алиас `@/*` разрешает `tsx`.
 
 ## Быстрый старт целевой версии
 
-Появится после этапов 1–5; команды ниже — план, а не текущее состояние.
+Появится после этапов 1–7; команды ниже — план, а не текущее состояние.
 
 ```bash
+git clone git@github.com:sayces/heaven.git
+git clone git@github.com:sayces/seventeen.git
+cd heaven
 cp .env.example .env
 # заполнить DATABASE_URL, SESSION_SECRET, GOOGLE_SERVICE_ACCOUNT_JSON
 docker compose up -d --build
 curl -k https://heaven.seventeen.ru/health/ready
 ```
+
+Compose собирает `web` из `../seventeen`, поэтому репозитории лежат рядом:
+локально `~/Documents/heaven` и `~/Documents/seventeen`, на сервере
+`/opt/heaven` и `/opt/seventeen`.
 
 ## Этапы
 
@@ -149,11 +171,16 @@ curl -k https://heaven.seventeen.ru/health/ready
 | --- | --- |
 | 0 | ТЗ, OpenAPI, README, заметка в Obsidian — **готово** |
 | 1 | Конфиг, PostgreSQL, миграции, владелец, сессии, 2FA, ошибки, health |
-| 2 | Страницы, ревизии, WYSIWYG (TipTap), публикация, публичный API |
-| 3 | Песни, тексты, медиа, `ffmpeg`, Range |
-| 4 | Google Docs: приватная папка, импорт, синхронизация, конфликты |
-| 5 | VPS, NetBird, nginx, TLS, Astro build, Яндекс.Метрика, SEO |
-| 6 | Бэкапы, CI, мониторинг, restore drill |
+| 2 | Страницы, ревизии, публикация, публичный API |
+| 3 | Админка и WYSIWYG (TipTap) |
+| 4 | Песни, тексты, медиа, `ffmpeg`, Range |
+| 5 | Google Docs: приватная папка, импорт, синхронизация, конфликты |
+| 6 | Публичный сайт в репозитории `seventeen` |
+| 7 | VPS, NetBird, nginx, TLS, деплой двух репозиториев |
+| 8 | Бэкапы, CI, мониторинг |
+| 9 | Закалка и запуск |
+
+Подробные задачи и критерии готовности — в [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Лицензия
 
