@@ -1,5 +1,5 @@
+import type { Request, Response } from "express";
 import { UserModel } from "@/models/index.ts";
-import type { Response, Request } from "express";
 import { errorSender } from "../utils/errorSender.ts";
 
 export const UserController = {
@@ -8,18 +8,14 @@ export const UserController = {
     try {
       const { name, password } = req.body;
       if (!name || !password) {
-        res
-          .status(400)
-          .json({ message: "ERR: Login or password has not passed" });
+        res.status(400).json({ message: "ERR: Login or password has not passed" });
         return;
       }
       const newUser = await UserModel.create({ name, password });
 
       res.status(201).json(newUser);
     } catch (err: unknown) {
-      res
-        .status(500)
-        .json({ message: errorSender(err, "ERR: Cannot create user") });
+      res.status(500).json({ message: errorSender(err, "ERR: Cannot create user") });
     }
   },
 
@@ -30,9 +26,7 @@ export const UserController = {
 
       res.json(usersList);
     } catch (err: unknown) {
-      res
-        .status(500)
-        .json({ message: errorSender(err, "ERR: Cannot get list of users") });
+      res.status(500).json({ message: errorSender(err, "ERR: Cannot get list of users") });
     }
   },
 
@@ -48,9 +42,7 @@ export const UserController = {
 
       res.status(200).json(user);
     } catch (err) {
-      res
-        .status(500)
-        .json({ message: errorSender(err, "ERR: Cannot get user by id") });
+      res.status(500).json({ message: errorSender(err, "ERR: Cannot get user by id") });
     }
   },
 
@@ -67,9 +59,7 @@ export const UserController = {
 
       res.status(200).json(deletedUser);
     } catch (err: unknown) {
-      res
-        .status(500)
-        .json({ message: errorSender(err, "ERR: Cannot delete user") });
+      res.status(500).json({ message: errorSender(err, "ERR: Cannot delete user") });
     }
   },
 
@@ -85,9 +75,7 @@ export const UserController = {
 
       res.status(200).json(updatedUser);
     } catch (err: unknown) {
-      res
-        .status(500)
-        .json({ message: errorSender(err, "ERR: Cannot update user") });
+      res.status(500).json({ message: errorSender(err, "ERR: Cannot update user") });
     }
   },
 };

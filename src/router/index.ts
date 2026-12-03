@@ -1,4 +1,4 @@
-import { Router, Request, Response } from "express";
+import { type Request, type Response, Router } from "express";
 import { userRouter } from "./user.router.ts";
 // import authRouter from "./authRoutes";
 
@@ -17,4 +17,3 @@ rootRouter.use("/users", userRouter);
 
 // auth
 // rootRouter.use("/auth", authRouter);
-

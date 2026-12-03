@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from "express";
+import type { NextFunction, Request, Response } from "express";
 
 export const validateId = (req: Request, res: Response, next: NextFunction): void => {
   const { id } = req.params;

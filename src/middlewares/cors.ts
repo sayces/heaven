@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from "express";
+import type { NextFunction, Request, Response } from "express";
 
 const DEFAULT_ORIGINS = ["http://localhost:5173", "http://localhost:3000"];
 

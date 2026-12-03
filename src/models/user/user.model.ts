@@ -1,5 +1,5 @@
+import type { User } from "./types.ts";
 import { users } from "./user.mock.ts";
-import { User } from "./types.ts";
 
 export const UserModel = {
   async create(data: Omit<User, "id">): Promise<Omit<User, "id">> {
@@ -37,10 +37,7 @@ export const UserModel = {
     return removed;
   },
 
-  async updateById(
-    id: string,
-    data: Partial<Omit<User, "id">>,
-  ): Promise<User | null> {
+  async updateById(id: string, data: Partial<Omit<User, "id">>): Promise<User | null> {
     const user = users.find((user) => user.id === id);
     if (!user) return null;
     Object.assign(user, data);
